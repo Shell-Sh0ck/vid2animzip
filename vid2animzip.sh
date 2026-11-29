@@ -16,6 +16,7 @@ usage() {
     echo "   -r <width:height>  Frame resolution (default: 1080:2340)"
     echo "   -t <format> Pixel format (RGBA/RGB, default: RGBA)"
     echo "   -p <number> Number of animation parts (default: 2)"
+    echo "   -a          Extract audio.wav (default: false)"
     echo "   -y          Force delete a directory without confirmation"
     echo "   -z          Enable ZopfliPNG optimization (very slow)"
     echo "   -q          Enable quiet mode (quiet mode)"
@@ -25,7 +26,7 @@ usage() {
 
 main() {
 local  MAIN_DIR="./animation" \
-force=false choice=false \
+force=false ext_audio=false choice=false \
 verbose=true target_video="./video.mp4" \
 width=1080 height=2340 \
 format=rgba fps=25 \
@@ -39,7 +40,7 @@ for cmd in ffmpeg pngquant zopflipng; do
     fi
 done
 
-while getopts ":i:f:r:t:p:yzvh" opt; do
+while getopts ":i:f:r:t:p:ayzvh" opt; do
         case $opt in
             i) target_video="$OPTARG" ;;
             f) fps="$OPTARG" ;;
@@ -52,6 +53,7 @@ while getopts ":i:f:r:t:p:yzvh" opt; do
                height=$(cut -d ':' -f 2 <<< "$OPTARG") ;;
             t) format="$OPTARG" ;;
             p) count_parts="$OPTARG" ;;
+            a) ext_audio=true ;;
             y) force=true ;;
             z) en_zopflipng=true ;;
             v) verbose=false ;;
@@ -95,6 +97,11 @@ log "Creating configuration file..."
 log "Frame generation..."
 ffmpeg -i "$target_video" -hide_banner -vf scale="$width:$height",format="$format",fps="$fps" -f image2 -compression_level 0 $MAIN_DIR/part0/frame%03d.png
 
+log "Extracting audio.wav..."
+if [[ "$ext_audio" == true ]] then
+ ffmpeg -i "$target_video" -hide_banner -vn -acodec pcm_s16le -ar 44100 -ac 2 "$MAIN_DIR/part0/audio.wav"
+fi
+
 log "Frame compression and optimization..."
 
 pngquant --force --ext .png $MAIN_DIR/part0/*.png
@@ -136,8 +143,7 @@ log "Moving the directory structure to the archive..."
 
 (
         cd "$MAIN_DIR" || exit 1
-
-        zip_files=("desc.txt")
+ 	zip_files=("desc.txt")
         for i in $(seq 0 "$count_parts"); do
             if [[ -d "part$i" ]]; then
                 zip_files+=("part$i")
